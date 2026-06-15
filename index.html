@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Homie Space</title>
+  
+  <!-- ตั้งค่าสำหรับการแสดงผลหน้าจอ PWA บนสมาร์ทโฟน -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Homie">
+  <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/3074/3074718.png">
+  
+  <!-- ลิงก์สเปค Manifest ไฟล์เชื่อมโยง PWA -->
+  <link rel="manifest" href="manifest.json">
+  
+  <!-- สไตล์และไอคอนแพลตฟอร์ม -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  
+  <style>
+    body {
+      font-family: 'Sarabun', 'Inter', sans-serif;
+      background-color: #f8fafc;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .safe-area-top {
+      padding-top: env(safe-area-inset-top);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col text-slate-800 antialiased selection:bg-blue-500/20">
+
+  <!-- Toast Container แจ้งเตือนสไลด์เรียบหรู -->
+  <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- โหมดออฟไลน์แจ้งเตือนสถานะเน็ต -->
+  <div id="offline-bar" class="hidden bg-rose-600 text-white text-xs font-semibold py-1.5 px-4 text-center sticky top-0 z-[100] animate-pulse">
+    <i class="fa-solid fa-cloud-crack mr-1.5"></i> ตรวจพบสถานะออฟไลน์: กำลังทำงานจากแคชหน่วยความจำในอุปกรณ์ของคุณ
+  </div>
+
+  <!-- แผงตั้งค่า URL การเชื่อมโยงหลังบ้าน (GAS URL Config) -->
+  <div id="config-modal" class="fixed inset-0 bg-slate-950/70 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
+      <div class="text-center mb-5">
+        <div class="w-12 h-12 bg-blue-100 text-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-3 text-xl">
+          <i class="fa-solid fa-server"></i>
+        </div>
+        <h3 class="text-lg font-bold text-slate-900">กำหนดที่ตั้งเซิร์ฟเวอร์ Homie</h3>
+        <p class="text-xs text-slate-500 mt-1">กรุณากรอกลิงก์ Web App URL จาก Google Apps Script ของคุณ</p>
+      </div>
+      
+      <div class="space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5">Google Apps Script Web App URL</label>
+          <input type="url" id="gas-url-input" placeholder="https://script.google.com/macros/s/.../exec" 
+                 class="w-full border border-slate-200 px-4 py-3 text-sm rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition">
+        </div>
+        
+        <div class="bg-blue-50/50 border border-blue-100 rounded-2xl p-4 text-[11px] text-blue-900 leading-relaxed">
+          <p class="font-bold mb-1 flex items-center"><i class="fa-solid fa-circle-info mr-1.5 text-blue-500"></i> ข้อกำหนดสิทธิ์ Google:</p>
+          เพื่อการทำงานที่ราบรื่น ระบบ API ของคุณควร Deploy ในสถานะ:
+          <br><b>Execute as: User accessing the web app</b> และ <b>Who has access: Anyone with Google Account</b> เท่านั้น
+        </div>
+
+        <button onclick="saveGasConfig()" class="w-full bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold py-3 rounded-xl transition shadow-lg">
+          บันทึกการตั้งค่า
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- โมดอลแชร์โพสต์ (Share Modal) -->
+  <div id="share-modal" class="fixed inset-0 bg-slate-950/70 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
+      <h3 class="text-lg font-bold text-slate-900 mb-4 flex items-center gap-2">
+        <i class="fa-solid fa-share text-blue-500"></i> เขียนโพสต์สำหรับการแชร์
+      </h3>
+      <input type="hidden" id="share-target-id">
+      
+      <div class="space-y-4">
+        <textarea id="share-caption" rows="3" class="w-full bg-slate-50 hover:bg-slate-100 focus:bg-white rounded-2xl p-3.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 border border-slate-200 transition resize-none" placeholder="บอกความเห็นของคุณเกี่ยวกับการแชร์โพสต์นี้..."></textarea>
+        
+        <div class="flex justify-end space-x-2">
+          <button onclick="closeShareModal()" class="px-5 py-2.5 border rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50 transition">ยกเลิก</button>
+          <button onclick="submitSharePost()" id="btn-submit-share" class="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition">ส่งโพสต์การแชร์</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ระบบคอนเทนเนอร์หลักของหน้าแอป -->
+  <div id="app-container" class="flex-grow flex flex-col">
+
+    <!-- 1. แผงควบคุมระบบเข้าใช้ (AUTH SCREEN) -->
+    <div id="auth-screen" class="flex-grow flex items-center justify-center py-12 px-4 bg-slate-50">
+      <div class="max-w-md w-full bg-white p-8 rounded-3xl shadow-xl border border-slate-100">
+        <div class="text-center mb-6">
+          <div class="text-blue-600 text-5xl font-extrabold tracking-tight flex items-center justify-center gap-2.5 mb-2">
+            <i class="fa-solid fa-house-chimney"></i> Homie
+          </div>
+          <p class="text-slate-500 font-medium text-sm">โซเชียลมีเดียพื้นที่อบอุ่น ทำงานใน Google Workspace</p>
+        </div>
+
+        <!-- ฟอร์มเข้าสู่ระบบดั้งเดิม -->
+        <div id="login-form-area" class="space-y-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">ชื่อผู้ใช้งาน (Username)</label>
+            <input type="text" id="login-username" class="w-full px-4 py-3 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition" placeholder="กรอกชื่อผู้ใช้ของคุณ">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">รหัสผ่าน</label>
+            <input type="password" id="login-password" class="w-full px-4 py-3 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition" placeholder="กรอกรหัสผ่าน">
+          </div>
+          
+          <button onclick="handleLogin()" id="btn-login" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl text-sm transition shadow-lg">
+            เข้าสู่ระบบ
+          </button>
+
+          <!-- ปุ่มเชื่อม Google สำหรับใช้งานบนหน้า PWA มือถือ -->
+          <button onclick="loginWithGoogle()" id="btn-google" class="w-full flex items-center justify-center gap-2.5 border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold py-2.5 rounded-xl text-xs transition shadow-sm bg-white">
+            <svg class="w-4 h-4" viewBox="0 0 24 24">
+              <path fill="#EA4335" d="M12 5.04c1.64 0 3.12.56 4.28 1.67l3.2-3.2C17.52 1.58 14.96 1 12 1 7.35 1 3.4 3.65 1.5 7.5l3.86 3C6.26 7.55 8.91 5.04 12 5.04z"/>
+              <path fill="#4285F4" d="M23.49 12.27c0-.81-.07-1.59-.2-2.34H12v4.44h6.44c-.28 1.44-1.1 2.66-2.33 3.48l3.63 2.81c2.13-1.96 3.75-4.85 3.75-8.39z"/>
+              <path fill="#FBBC05" d="M5.36 14.5c-.24-.72-.38-1.5-.38-2.3s.14-1.58.38-2.3L1.5 6.9C.54 8.82 0 10.96 0 13.2s.54 4.38 1.5 6.3l3.86-3z"/>
+              <path fill="#34A853" d="M12 23c3.24 0 5.97-1.07 7.96-2.91l-3.63-2.81c-1.1.74-2.51 1.18-4.33 1.18-3.09 0-5.74-2.51-6.64-5.46L1.5 15.98C3.4 19.85 7.35 23 12 23z"/>
+            </svg>
+            <span id="btn-google-text">เข้าใช้งานระบบด้วย Google Account</span>
+          </button>
+          
+          <hr class="border-slate-100">
+          
+          <button onclick="toggleAuth(true)" class="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3 rounded-xl text-sm transition shadow">
+            สมัครสมาชิกใหม่ที่นี่
+          </button>
+
+          <div class="text-center pt-2">
+            <button onclick="openConfigModal()" class="text-xs text-slate-400 hover:text-slate-600 transition flex items-center justify-center gap-1.5 mx-auto">
+              <i class="fa-solid fa-sliders"></i> ตั้งค่าทางเชื่อมหลังบ้าน (API URL)
+            </button>
+          </div>
+        </div>
+
+        <!-- ฟอร์มลงทะเบียนสมาชิก -->
+        <div id="register-form-area" class="hidden space-y-4">
+          <h3 class="font-bold text-slate-800 text-lg">สมัครสมาชิกใหม่</h3>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">ชื่อผู้ใช้งานใหม่</label>
+            <input type="text" id="reg-username" class="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none" placeholder="ภาษาอังกฤษเท่านั้น">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">กำหนดรหัสผ่าน</label>
+            <input type="password" id="reg-password" class="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none" placeholder="อย่างน้อย 4 ตัวอักษร">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">ยืนยันรหัสผ่านอีกครั้ง</label>
+            <input type="password" id="reg-password-confirm" class="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none" placeholder="ยืนยันรหัสผ่าน">
+          </div>
+          
+          <div class="flex space-x-2 pt-2">
+            <button onclick="toggleAuth(false)" class="w-1/2 border py-2.5 rounded-xl text-sm font-bold hover:bg-slate-50 transition">ย้อนกลับ</button>
+            <button onclick="handleRegister()" class="w-1/2 bg-emerald-500 text-white font-bold py-2.5 rounded-xl text-sm transition shadow">ยืนยันสมัคร</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. หน้าแอปพลิเคชันหลัก (MAIN HOMIE APP) -->
+    <div id="main-dashboard" class="hidden flex flex-col flex-grow">
+      
+      <!-- บาร์นำทางหลักด้านบน -->
+      <nav class="bg-white border-b sticky top-0 z-40 px-4 py-3 safe-area-top flex justify-between items-center shadow-sm">
+        <span class="text-blue-600 text-2xl font-bold tracking-tight"><i class="fa-solid fa-house-chimney"></i> Homie</span>
+        
+        <div class="flex items-center space-x-3">
+          <!-- เมนูแท็บค้นหาและแอดเพื่อนลอยน้ำ -->
+          <button onclick="switchView('friends')" class="bg-slate-100 hover:bg-slate-200 text-slate-600 p-2 rounded-full relative" title="คำขอเป็นเพื่อน">
+            <i class="fa-solid fa-user-group text-sm"></i>
+            <span id="friend-badge" class="absolute -top-1 -right-1 bg-red-500 text-white rounded-full text-[9px] w-4 h-4 hidden items-center justify-center font-bold">0</span>
+          </button>
+          
+          <div class="flex items-center space-x-2 bg-slate-100 py-1 px-3 rounded-full">
+            <div id="user-avatar" class="w-6 h-6 rounded-full flex items-center justify-center text-white text-xs font-bold">U</div>
+            <span id="user-display-name" class="font-bold text-xs text-slate-700 leading-none">User</span>
+          </div>
+          
+          <button onclick="handleLogout()" class="bg-slate-100 p-2 rounded-full text-slate-600 hover:bg-slate-200 transition text-xs">
+            <i class="fa-solid fa-right-from-bracket"></i>
+          </button>
+        </div>
+      </nav>
+
+      <!-- คอนเทนต์หลัก: แบ่ง 2 คอลัมน์แบบ Responsive -->
+      <div class="max-w-6xl mx-auto w-full px-4 py-6 flex-grow grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        
+        <!-- ฝั่งซ้าย: โพสต์และหน้าไทม์ไลน์หลัก (Col-span 2) -->
+        <div id="timeline-area" class="lg:col-span-2 space-y-5 block">
+          
+          <!-- แผงเขียนโพสต์ -->
+          <div class="bg-white rounded-2xl border border-slate-200/60 p-4 shadow-sm">
+            <textarea id="post-content" rows="2" class="w-full bg-slate-50 hover:bg-slate-100 focus:bg-white rounded-xl p-3.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 border border-slate-200/50 transition resize-none" placeholder="วันนี้มีอะไรมาเล่าสู่กันฟังบ้างไหมเอ่ย..."></textarea>
+            
+            <div id="img-preview-area" class="hidden mt-3 relative">
+              <img id="img-preview" src="#" class="max-h-48 w-full object-cover rounded-xl hidden">
+              <video id="video-preview" src="#" controls class="max-h-48 w-full object-cover rounded-xl hidden"></video>
+              <button onclick="clearImage()" class="absolute top-2 right-2 bg-black/60 text-white rounded-full p-1.5 hover:bg-opacity-80 transition text-xs">X</button>
+            </div>
+            
+            <div class="flex justify-between items-center pt-3 border-t mt-3 border-slate-100">
+              <label class="cursor-pointer text-slate-500 hover:text-slate-800 flex items-center space-x-2 p-1.5 rounded-lg text-xs font-semibold transition">
+                <i class="fa-solid fa-photo-film text-indigo-500 text-lg"></i>
+                <span>ภาพ / วิดีโอขนาดใหญ่</span>
+                <input type="file" id="post-image" accept="image/*,video/*" class="hidden" onchange="previewImg()">
+              </label>
+              <button onclick="submitPost()" id="btn-submit-post" class="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-6 py-2.5 rounded-xl transition shadow">
+                โพสต์เรื่องราว
+              </button>
+            </div>
+          </div>
+
+          <!-- โฮมฟีดแสดงเรื่องราวทั้งหมด -->
+          <div id="news-feed" class="space-y-4">
+            <!-- ดึงด้วย API และ JS มาแสดงผล -->
+          </div>
+        </div>
+
+        <!-- ฝั่งขวา: ระบบแอดเพื่อน และแนะนำ (Col-span 1) -->
+        <div id="friends-area" class="space-y-6 lg:block">
+          
+          <!-- ปุ่มควบคุมแท็บบนโมบายล์เพื่อให้เปลี่ยนหน้าได้ง่าย -->
+          <div class="flex justify-between lg:hidden border-b pb-2">
+            <button onclick="switchView('timeline')" class="w-1/2 text-center text-sm font-bold text-blue-600 py-1 border-b-2 border-blue-600"><i class="fa-solid fa-newspaper mr-1"></i> ไทม์ไลน์</button>
+            <button onclick="switchView('friends')" class="w-1/2 text-center text-sm font-bold text-slate-500 py-1"><i class="fa-solid fa-user-group mr-1"></i> ระบบเพื่อน</button>
+          </div>
+
+          <!-- กล่องคำขอเป็นเพื่อน (Pending Incoming Requests) -->
+          <div id="incoming-box" class="bg-white rounded-2xl border border-slate-200/60 p-5 shadow-sm hidden">
+            <h4 class="font-bold text-slate-800 text-sm mb-4 flex items-center gap-2">
+              <i class="fa-solid fa-bell text-red-500"></i> คำขอแอดเป็นเพื่อนคุณ
+            </h4>
+            <div id="incoming-list" class="space-y-3">
+              <!-- ข้อมูลมาพ่นตรงนี้ -->
+            </div>
+          </div>
+
+          <!-- แนะนำคนรู้จักใหม่ (People to Discover) -->
+          <div class="bg-white rounded-2xl border border-slate-200/60 p-5 shadow-sm">
+            <h4 class="font-bold text-slate-800 text-sm mb-4 flex items-center gap-2">
+              <i class="fa-solid fa-compass text-emerald-500"></i> แนะนำสมาชิกที่คุณอาจรู้จัก
+            </h4>
+            <div id="discover-list" class="space-y-3.5 max-h-[250px] overflow-y-auto custom-scrollbar">
+              <!-- ข้อมูลแสดงตรงนี้ -->
+            </div>
+          </div>
+
+          <!-- รายชื่อเพื่อนของคุณปัจจุบัน -->
+          <div class="bg-white rounded-2xl border border-slate-200/60 p-5 shadow-sm">
+            <h4 class="font-bold text-slate-800 text-sm mb-4 flex items-center gap-2">
+              <i class="fa-solid fa-heart text-pink-500"></i> รายชื่อเพื่อนของคุณ (<span id="friends-count">0</span>)
+            </h4>
+            <div id="friends-list" class="space-y-3.5 max-h-[300px] overflow-y-auto custom-scrollbar">
+              <!-- ข้อมูลแสดงตรงนี้ -->
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    let currentUser = null;
+    let selectedFileRaw = null;
+    let offlineMode = false;
+
+    // ตรวจสอบการสลับหน้าจอมือถือไทม์ไลน์ / เพื่อน
+    function switchView(view) {
+      const timeline = document.getElementById('timeline-area');
+      const friends = document.getElementById('friends-area');
+      
+      if (view === 'timeline') {
+        timeline.classList.remove('hidden');
+        timeline.classList.add('block');
+        friends.classList.add('hidden');
+      } else {
+        timeline.classList.add('hidden');
+        friends.classList.remove('hidden');
+        friends.classList.add('block');
+      }
+    }
+
+    // ตรวจสอบสถานะเน็ตอินเทอร์เน็ต PWA
+    window.addEventListener('online', updateNetworkStatus);
+    window.addEventListener('offline', updateNetworkStatus);
+
+    function updateNetworkStatus() {
+      const bar = document.getElementById('offline-bar');
+      if (navigator.onLine) {
+        bar.classList.add('hidden');
+        offlineMode = false;
+        showToast("กลับมาเชื่อมต่ออินเทอร์เน็ตเรียบร้อยแล้ว!", "success");
+        loadFeed();
+        loadFriendsData();
+      } else {
+        bar.classList.remove('hidden');
+        offlineMode = true;
+        showToast("คุณกำลังใช้งานระบบออฟไลน์อยู่", "error");
+      }
+    }
+
+    window.onload = function() {
+      // ลงทะเบียน Service Worker สำหรับ PWA
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('sw.js').then(function() {
+          console.log("PWA Service Worker Registered!");
+        });
+      }
+
+      updateNetworkStatus();
+
+      const storedUrl = localStorage.getItem('homie_gas_api_url');
+      if (!storedUrl) {
+        openConfigModal();
+      }
+
+      const storedUser = localStorage.getItem('homie_user_session');
+      if (storedUser) {
+        currentUser = JSON.parse(storedUser);
+        showDashboard();
+      }
+    };
+
+    function openConfigModal() {
+      const storedUrl = localStorage.getItem('homie_gas_api_url');
+      if (storedUrl) {
+        document.getElementById('gas-url-input').value = storedUrl;
+      }
+      document.getElementById('config-modal').classList.remove('hidden');
+    }
+
+    function saveGasConfig() {
+      const url = document.getElementById('gas-url-input').value.trim();
+      if (!url || !url.startsWith('https://script.google.com/')) {
+        showToast("กรุณากรอก Google Apps Script Web App URL ให้ถูกต้อง", "error");
+        return;
+      }
+      localStorage.setItem('homie_gas_api_url', url);
+      document.getElementById('config-modal').classList.add('hidden');
+      showToast("บันทึกตำแหน่ง API เรียบร้อย!", "success");
+    }
+
+    // ติดต่อดึงส่งค่าหลังบ้าน Google Apps Script Web App
+    async function callGasAPI(action, data = {}) {
+      if (offlineMode) {
+        showToast("ไม่สามารถกระทำรายการขณะออฟไลน์ได้", "error");
+        return { success: false, message: "Offline" };
+      }
+
+      const apiURL = localStorage.getItem('homie_gas_api_url');
+      if (!apiURL) {
+        openConfigModal();
+        throw new Error("Missing GAS API URL");
+      }
+
+      const payload = { action, ...data };
+      const response = await fetch(apiURL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'text/plain'
+        },
+        body: JSON.stringify(payload)
+      });
+
+      return await response.json();
+    }
+
+    function toggleAuth(showReg) {
+      document.getElementById('login-form-area').style.display = showReg ? 'none' : 'block';
+      document.getElementById('register-form-area').style.display = showReg ? 'block' : 'none';
+    }
+
+    async function handleLogin() {
+      const u = document.getElementById('login-username').value.trim();
+      const p = document.getElementById('login-password').value.trim();
+      if (!u || !p) {
+        showToast("กรุณากรอกข้อมูล Username และรหัสผ่านให้ครบ", "error");
+        return;
+      }
+
+      const btn = document.getElementById('btn-login');
+      btn.disabled = true;
+      btn.innerText = "กำลังเชื่อมข้อมูล...";
+
+      try {
+        const res = await callGasAPI('loginUser', { username: u, password: p });
+        btn.disabled = false;
+        btn.innerText = "เข้าสู่ระบบ";
+
+        if (res.success) {
+          currentUser = res.user;
+          localStorage.setItem('homie_user_session', JSON.stringify(currentUser));
+          showDashboard();
+        } else {
+          showToast(res.message, "error");
+        }
+      } catch (err) {
+        btn.disabled = false;
+        btn.innerText = "เข้าสู่ระบบ";
+        showToast("การเชื่อมต่อล้มเหลว ตรวจสอบ URL ระบบ", "error");
+      }
+    }
+
+    function loginWithGoogle() {
+      const apiURL = localStorage.getItem('homie_gas_api_url');
+      if (!apiURL) {
+        openConfigModal();
+        return;
+      }
+
+      const btnText = document.getElementById('btn-google-text');
+      btnText.innerText = "กำลังเชื่อมบัญชี Google...";
+
+      const handleAuthMessage = function(event) {
+        if (event.data && event.data.type === "homie_auth_success") {
+          currentUser = event.data.user;
+          localStorage.setItem('homie_user_session', JSON.stringify(currentUser));
+          showDashboard();
+          showToast("เข้าใช้ด้วยบัญชี Google สำเร็จ!", "success");
+          btnText.innerText = "เข้าใช้ผ่าน Google Account";
+          window.removeEventListener("message", handleAuthMessage);
+        }
+      };
+
+      window.addEventListener("message", handleAuthMessage);
+
+      const width = 500;
+      const height = 600;
+      const left = (window.screen.width / 2) - (width / 2);
+      const top = (window.screen.height / 2) - (height / 2);
+
+      window.open(
+        apiURL + "?login=true",
+        "HomieAuthPopup",
+        `width=${width},height=${height},top=${top},left=${left},resizable=yes,scrollbars=yes`
+      );
+    }
+
+    async function handleRegister() {
+      const u = document.getElementById('reg-username').value.trim();
+      const p = document.getElementById('reg-password').value.trim();
+      const cp = document.getElementById('reg-password-confirm').value.trim();
+
+      if (!u || p.length < 4) {
+        showToast("Username ห้ามว่าง และรหัสผ่านห้ามสั้นกว่า 4 ตัว", "error");
+        return;
+      }
+      if (p !== cp) {
+        showToast("รหัสผ่านการยืนยันไม่ตรงกัน", "error");
+        return;
+      }
+
+      try {
+        const res = await callGasAPI('registerUser', { username: u, password: p });
+        if (res.success) {
+          showToast("สมัครสมาชิกสำเร็จ!", "success");
+          toggleAuth(false);
+          document.getElementById('login-username').value = u;
+          document.getElementById('login-password').value = p;
+        } else {
+          showToast(res.message, "error");
+        }
+      } catch (err) {
+        showToast("สมัครสมาชิกล้มเหลวจากข้อผิดพลาดเครือข่าย", "error");
+      }
+    }
+
+    function showDashboard() {
+      document.getElementById('auth-screen').style.display = 'none';
+      document.getElementById('main-dashboard').style.display = 'flex';
+      document.getElementById('user-display-name').innerText = currentUser.username;
+
+      const avatar = document.getElementById('user-avatar');
+      avatar.style.backgroundColor = currentUser.avatar;
+      avatar.innerText = currentUser.username[0].toUpperCase();
+      
+      // ดึงสัดส่วนขนาดจอเปิดครั้งแรกซ่อนแอดเพื่อนเมื่อเป็นมือถือ
+      if (window.innerWidth < 1024) {
+        switchView('timeline');
+      }
+
+      loadFeed();
+      loadFriendsData();
+    }
+
+    function handleLogout() {
+      localStorage.removeItem('homie_user_session');
+      window.location.reload();
+    }
+
+    // จัดพรีวิวตรวจขนาดและประเภทไฟล์ก่อนส่งขึ้นระบบ
+    function previewImg() {
+      const file = document.getElementById('post-image').files[0];
+      if (!file) return;
+
+      selectedFileRaw = file;
+      const isVideo = file.type.startsWith('video/');
+      const reader = new FileReader();
+
+      reader.onload = function(evt) {
+        const imgEl = document.getElementById('img-preview');
+        const vidEl = document.getElementById('video-preview');
+        document.getElementById('img-preview-area').style.display = 'block';
+
+        if (isVideo) {
+          imgEl.classList.add('hidden');
+          vidEl.classList.remove('hidden');
+          vidEl.src = evt.target.result;
+        } else {
+          vidEl.classList.add('hidden');
+          imgEl.classList.remove('hidden');
+          imgEl.src = evt.target.result;
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearImage() {
+      selectedFileRaw = null;
+      document.getElementById('post-image').value = '';
+      document.getElementById('img-preview-area').style.display = 'none';
+      document.getElementById('img-preview').src = '#';
+      document.getElementById('video-preview').src = '#';
+    }
+
+    // หั่นวิดีโอ/ไฟล์ใหญ่สตรีม PUT ตรง API
+    async function uploadLargeFileInChunks(file, uploadUrl, onProgress) {
+      const chunkSize = 1024 * 1024 * 2; // ชิ้นละ 2MB
+      const totalSize = file.size;
+      let start = 0;
+      
+      while (start < totalSize) {
+        const end = Math.min(start + chunkSize, totalSize);
+        const chunk = file.slice(start, end);
+        
+        const headers = { "Content-Range": `bytes ${start}-${end - 1}/${totalSize}` };
+        const response = await fetch(uploadUrl, { method: "PUT", headers, body: chunk });
+        
+        if (response.status === 308) {
+          start = end;
+          if (onProgress) onProgress(Math.round((start / totalSize) * 100));
+        } else if (response.status === 200 || response.status === 201) {
+          if (onProgress) onProgress(100);
+          const result = await response.json();
+          return result.id;
+        } else {
+          throw new Error("เกิดข้อผิดพลาดในการอัปโหลด");
+        }
+      }
+    }
+
+    async function submitPost() {
+      const content = document.getElementById('post-content').value;
+      if (!content.trim() && !selectedFileRaw) return;
+
+      const btn = document.getElementById('btn-submit-post');
+      btn.disabled = true;
+
+      try {
+        if (selectedFileRaw) {
+          btn.innerText = "กำลังขอสิทธิส่งไฟล์...";
+          const res = await callGasAPI('getResumableUploadUrl', {
+            fileName: selectedFileRaw.name,
+            fileType: selectedFileRaw.type,
+            fileSize: selectedFileRaw.size
+          });
+
+          if (res.success) {
+            const fileId = await uploadLargeFileInChunks(selectedFileRaw, res.uploadUrl, function(percent) {
+              btn.innerText = `กำลังบันทึกไฟล์ (${percent}%)...`;
+            });
+
+            btn.innerText = "กำลังโพสต์...";
+            await callGasAPI('recordCompletedUpload', {
+              userId: currentUser.id,
+              username: currentUser.username,
+              content: content,
+              fileId: fileId,
+              fileType: selectedFileRaw.type,
+              sharedFrom: ""
+            });
+            showToast("เผยแพร่เรื่องราวและไฟล์มีเดียสำเร็จ!", "success");
+          } else {
+            showToast("ไม่สำเร็จ: " + res.message, "error");
+          }
+        } else {
+          btn.innerText = "กำลังโพสต์...";
+          await callGasAPI('recordCompletedUpload', {
+            userId: currentUser.id,
+            username: currentUser.username,
+            content: content,
+            fileId: "",
+            fileType: "text",
+            sharedFrom: ""
+          });
+          showToast("โพสต์เรื่องราวแล้ว!", "success");
+        }
+
+        document.getElementById('post-content').value = '';
+        clearImage();
+        btn.disabled = false;
+        btn.innerText = "โพสต์เรื่องราว";
+        loadFeed();
+
+      } catch (err) {
+        btn.disabled = false;
+        btn.innerText = "โพสต์เรื่องราว";
+        showToast("โพสต์ไม่สำเร็จ: " + err.message, "error");
+      }
+    }
+
+    // โหลดโพสต์และแสดงผลการแชร์ (Nested Shared Post UI)
+    async function loadFeed() {
+      try {
+        const res = await callGasAPI('getPosts');
+        const container = document.getElementById('news-feed');
+        container.innerHTML = '';
+
+        if (!res.posts || res.posts.length === 0) {
+          container.innerHTML = `<div class="bg-white p-6 rounded-2xl border text-center text-slate-400 text-sm">ยังไม่มีเรื่องราวใหม่ในขณะนี้</div>`;
+          return;
+        }
+
+        res.posts.forEach(post => {
+          let mediaTag = '';
+          if (post.imageUrl) {
+            const isVideo = post.mediaType === 'video' || post.imageUrl.toLowerCase().match(/\.(mp4|webm|ogg|mov)$/) || post.imageUrl.includes('video') || post.imageUrl.includes('export=download');
+            if (isVideo) {
+              mediaTag = `<video src="${post.imageUrl}" controls class="w-full max-h-80 object-cover rounded-xl mt-3 border border-slate-100"></video>`;
+            } else {
+              mediaTag = `<img src="${post.imageUrl}" class="w-full max-h-80 object-cover rounded-xl mt-3 border border-slate-100" loading="lazy">`;
+            }
+          }
+
+          // กล่องข้อมูลความสัมพันธ์สำหรับแชร์แบบซ้อน (Nested Shared Box)
+          let sharedPostHtml = '';
+          if (post.sharedFrom) {
+            if (post.originalPost) {
+              const orig = post.originalPost;
+              let origMedia = '';
+              if (orig.imageUrl) {
+                const isOrigVideo = orig.mediaType === 'video' || orig.imageUrl.includes('video') || orig.imageUrl.includes('export=download');
+                origMedia = isOrigVideo ? `<video src="${orig.imageUrl}" controls class="w-full max-h-60 object-cover rounded-xl mt-2"></video>` : `<img src="${orig.imageUrl}" class="w-full max-h-60 object-cover rounded-xl mt-2" loading="lazy">`;
+              }
+              
+              sharedPostHtml = `
+                <div class="mt-3 border border-slate-200 rounded-2xl p-4 bg-slate-50/50">
+                  <div class="flex items-center space-x-2 mb-2">
+                    <div class="w-6 h-6 rounded-full flex items-center justify-center text-white text-[10px] font-bold" style="background-color: ${orig.avatar}">
+                      ${orig.username[0].toUpperCase()}
+                    </div>
+                    <div>
+                      <span class="font-bold text-xs text-slate-700">${orig.username}</span>
+                      <span class="text-[9px] text-slate-400 ml-1.5">${new Date(orig.timestamp).toLocaleString()}</span>
+                    </div>
+                  </div>
+                  <p class="text-xs text-slate-600 whitespace-pre-wrap">${orig.content}</p>
+                  ${origMedia}
+                </div>
+              `;
+            } else {
+              sharedPostHtml = `
+                <div class="mt-3 border border-dashed border-slate-200 rounded-xl p-3 bg-slate-50 text-center text-xs text-slate-400">
+                  <i class="fa-solid fa-triangle-exclamation"></i> โพสต์ต้นทางถูกลบหรือข้อมูลหายไปแล้ว
+                </div>
+              `;
+            }
+          }
+
+          let likeActive = post.likes.includes(currentUser.username) ? 'text-blue-600' : 'text-slate-500';
+
+          let commentsHtml = '';
+          post.comments.forEach(c => {
+            commentsHtml += `
+              <div class="bg-slate-50 p-2.5 rounded-2xl text-xs mt-1.5 max-w-max border border-slate-100">
+                <span class="font-bold text-slate-700">${c.username}</span>: <span class="text-slate-600">${c.text}</span>
+              </div>
+            `;
+          });
+
+          container.innerHTML += `
+            <div class="bg-white rounded-2xl border border-slate-200/60 p-4 shadow-sm transition duration-150 hover:shadow-md">
+              <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center space-x-2.5">
+                  <div class="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold" style="background-color: ${post.avatar}">
+                    ${post.username[0].toUpperCase()}
+                  </div>
+                  <div>
+                    <div class="font-bold text-xs text-slate-800">${post.username}</div>
+                    <div class="text-[10px] text-slate-400">${new Date(post.timestamp).toLocaleString()}</div>
+                  </div>
+                </div>
+              </div>
+              
+              <p class="text-xs text-slate-700 whitespace-pre-wrap leading-relaxed">${post.content}</p>
+              ${mediaTag}
+              ${sharedPostHtml}
+              
+              <div class="flex items-center justify-between border-y border-slate-100 py-1.5 mt-4 text-xs font-bold text-slate-500">
+                <button onclick="likePost('${post.id}')" class="${likeActive} flex-grow py-1.5 rounded-xl flex justify-center items-center space-x-1.5 hover:bg-slate-50 transition">
+                  <i class="fa-regular fa-thumbs-up"></i> <span>ถูกใจ (${post.likes.length})</span>
+                </button>
+                <button onclick="focusComment('${post.id}')" class="flex-grow py-1.5 rounded-xl flex justify-center items-center space-x-1.5 hover:bg-slate-50 transition">
+                  <i class="fa-regular fa-comment"></i> <span>ความคิดเห็น (${post.comments.length})</span>
+                </button>
+                
+                <!-- ปุ่มแชร์โพสต์ (Share Trigger) -->
+                <button onclick="openShareModal('${post.id}')" class="text-slate-500 flex-grow py-1.5 rounded-xl flex justify-center items-center space-x-1.5 hover:bg-slate-50 transition">
+                  <i class="fa-solid fa-share"></i> <span>แชร์ต่อ</span>
+                </button>
+                
+                <!-- ปุ่มคัดลอกลิงก์โพสต์ด่วน -->
+                <button onclick="copyPostLink('${post.id}')" class="text-slate-400 hover:text-slate-700 px-2.5 py-1.5 rounded-xl" title="คัดลอกลิงก์ด่วน">
+                  <i class="fa-regular fa-copy"></i>
+                </button>
+              </div>
+
+              <div class="comments-section pt-2">
+                ${commentsHtml}
+                <div class="flex items-center space-x-2 mt-2.5">
+                  <input type="text" id="comment-input-${post.id}" class="w-full bg-slate-50 rounded-full py-2 px-4 text-xs border border-slate-200 focus:outline-none focus:bg-slate-100 transition" placeholder="ร่วมแสดงความคิดเห็น..." onkeydown="submitComment(event, '${post.id}')">
+                </div>
+              </div>
+            </div>
+          `;
+        });
+      } catch (err) {
+        showToast("ไม่สามารถดึงหน้าฟีดได้จากปัญหาความเงียบเชียบของหลังบ้าน", "error");
+      }
+    }
+
+    // จัดแชร์ข้อมูล
+    function openShareModal(postId) {
+      document.getElementById('share-target-id').value = postId;
+      document.getElementById('share-caption').value = '';
+      document.getElementById('share-modal').classList.remove('hidden');
+    }
+
+    function closeShareModal() {
+      document.getElementById('share-modal').classList.add('hidden');
+    }
+
+    async function submitSharePost() {
+      const origPostId = document.getElementById('share-target-id').value;
+      const caption = document.getElementById('share-caption').value;
+      const btn = document.getElementById('btn-submit-share');
+      
+      btn.disabled = true;
+      btn.innerText = "กำลังส่งต่อ...";
+
+      try {
+        const res = await callGasAPI('sharePost', {
+          userId: currentUser.id,
+          username: currentUser.username,
+          content: caption,
+          originalPostId: origPostId
+        });
+
+        btn.disabled = false;
+        btn.innerText = "ส่งโพสต์การแชร์";
+        closeShareModal();
+        
+        if (res.success) {
+          showToast("แชร์เรื่องราวขึ้นฟีดเรียบร้อยแล้ว!", "success");
+          loadFeed();
+        } else {
+          showToast(res.message, "error");
+        }
+      } catch (e) {
+        btn.disabled = false;
+        btn.innerText = "ส่งโพสต์การแชร์";
+        showToast("การแชร์ล้มเหลว", "error");
+      }
+    }
+
+    // ฟังก์ชันคัดลอกลิงก์โพสต์แบบปลอดภัยใน Sandbox Iframe
+    function copyPostLink(postId) {
+      const link = `${window.location.origin}${window.location.pathname}?post=${postId}`;
+      
+      const textArea = document.createElement("textarea");
+      textArea.value = link;
+      textArea.style.position = "fixed";
+      document.body.appendChild(textArea);
+      textArea.focus();
+      textArea.select();
+      
+      try {
+        const successful = document.execCommand('copy');
+        if (successful) {
+          showToast("คัดลอกลิงก์โพสต์ลงคลิปบอร์ดแล้ว!", "success");
+        } else {
+          showToast("ล้มเหลว กรุณาคัดลอกจาก URL แอดเดรส", "error");
+        }
+      } catch (err) {
+        showToast("คัดลอกขัดข้อง", "error");
+      }
+      document.body.removeChild(textArea);
+    }
+
+    async function likePost(id) {
+      try {
+        const res = await callGasAPI('toggleLike', { postId: id, username: currentUser.username });
+        if (res.success) loadFeed();
+      } catch (e) {}
+    }
+
+    function focusComment(postId) {
+      document.getElementById('comment-input-' + postId).focus();
+    }
+
+    async function submitComment(e, postId) {
+      if (e.key === 'Enter') {
+        const val = e.target.value;
+        if (!val.trim()) return;
+        try {
+          const res = await callGasAPI('addComment', { postId: postId, username: currentUser.username, commentText: val });
+          if (res.success) {
+            e.target.value = '';
+            loadFeed();
+          }
+        } catch (err) {}
+      }
+    }
+
+    // --- ส่วนระบบประสานงานแอดเพื่อน (Friends Management Flow) ---
+
+    async function loadFriendsData() {
+      try {
+        const res = await callGasAPI('getFriendshipData', { userId: currentUser.id, username: currentUser.username });
+        if (!res.success) return;
+
+        // 1. วาดแถบคำขอแอดเข้า (Incoming requests)
+        const incomingBox = document.getElementById('incoming-box');
+        const incomingList = document.getElementById('incoming-list');
+        const friendBadge = document.getElementById('friend-badge');
+        
+        incomingList.innerHTML = '';
+        if (res.incoming && res.incoming.length > 0) {
+          incomingBox.classList.remove('hidden');
+          friendBadge.innerText = res.incoming.length;
+          friendBadge.classList.remove('hidden');
+          friendBadge.classList.add('flex');
+          
+          res.incoming.forEach(inc => {
+            incomingList.innerHTML += `
+              <div class="flex items-center justify-between bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+                <span class="text-xs font-bold text-slate-700">${inc.name}</span>
+                <div class="flex space-x-1.5">
+                  <button onclick="acceptFriend('${inc.id}')" class="bg-blue-600 text-white text-[10px] font-bold px-3 py-1.5 rounded-lg">รับแอด</button>
+                  <button onclick="declineFriend('${inc.id}')" class="bg-slate-200 text-slate-600 text-[10px] font-bold px-3 py-1.5 rounded-lg">ปฏิเสธ</button>
+                </div>
+              </div>
+            `;
+          });
+        } else {
+          incomingBox.classList.add('hidden');
+          friendBadge.classList.add('hidden');
+        }
+
+        // 2. แนะนำสมาชิก (People to Discover)
+        const discoverList = document.getElementById('discover-list');
+        discoverList.innerHTML = '';
+        if (res.discover && res.discover.length > 0) {
+          res.discover.forEach(disc => {
+            discoverList.innerHTML += `
+              <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-2.5">
+                  <div class="w-7 h-7 rounded-full flex items-center justify-center text-white font-bold text-[10px]" style="background-color: ${disc.avatarColor}">
+                    ${disc.name[0].toUpperCase()}
+                  </div>
+                  <span class="text-xs font-bold text-slate-700">${disc.name}</span>
+                </div>
+                <button onclick="addFriend('${disc.id}', '${disc.name}')" class="text-blue-600 text-[10px] font-bold py-1.5 px-3 hover:bg-blue-50 rounded-lg border border-blue-200 transition">
+                  <i class="fa-solid fa-user-plus mr-1"></i> แอดเพื่อน
+                </button>
+              </div>
+            `;
+          });
+        } else {
+          discoverList.innerHTML = `<p class="text-xs text-slate-400 text-center py-2">ไม่มีคำแนะนำใหม่</p>`;
+        }
+
+        // 3. รายชื่อเพื่อนของคุณปัจจุบัน
+        const friendsList = document.getElementById('friends-list');
+        document.getElementById('friends-count').innerText = res.friends ? res.friends.length : 0;
+        friendsList.innerHTML = '';
+        if (res.friends && res.friends.length > 0) {
+          res.friends.forEach(fr => {
+            friendsList.innerHTML += `
+              <div class="flex items-center space-x-2.5">
+                <div class="w-7 h-7 bg-indigo-500 text-white rounded-full flex items-center justify-center font-bold text-[10px]">
+                  ${fr.name[0].toUpperCase()}
+                </div>
+                <span class="text-xs font-bold text-slate-700">${fr.name}</span>
+              </div>
+            `;
+          });
+        } else {
+          friendsList.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">เหงาจัง... ยังไม่มีรายชื่อเพื่อนในระบบ</p>`;
+        }
+
+      } catch (err) {}
+    }
+
+    async function addFriend(receiverId, receiverName) {
+      try {
+        const res = await callGasAPI('sendFriendRequest', {
+          senderId: currentUser.id,
+          senderName: currentUser.username,
+          receiverId: receiverId,
+          receiverName: receiverName
+        });
+        if (res.success) {
+          showToast(`ส่งคำขอเป็นเพื่อนกับคุณ ${receiverName} แล้ว!`, "success");
+          loadFriendsData();
+        }
+      } catch (e) {}
+    }
+
+    async function acceptFriend(friendId) {
+      try {
+        const res = await callGasAPI('acceptFriendRequest', { userId: currentUser.id, friendId: friendId });
+        if (res.success) {
+          showToast("รับเพื่อนสำเร็จ! เป็นมิตรภาพที่ดีงาม", "success");
+          loadFriendsData();
+        }
+      } catch (e) {}
+    }
+
+    async function declineFriend(friendId) {
+      try {
+        const res = await callGasAPI('declineFriendRequest', { userId: currentUser.id, friendId: friendId });
+        if (res.success) {
+          showToast("ปฏิเสธคำขอเรียบร้อยแล้ว", "info");
+          loadFriendsData();
+        }
+      } catch (e) {}
+    }
+  </script>
+</body>
+</html>

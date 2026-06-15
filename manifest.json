@@ -1,0 +1,22 @@
+{
+  "name": "Homie Space",
+  "short_name": "Homie",
+  "start_url": "index.html",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#2563eb",
+  "description": "โซเชียลเน็ตเวิร์กพื้นที่อบอุ่น ทำงานร่วมกันใน Google Workspace",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/3074/3074718.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/3074/3074718.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
